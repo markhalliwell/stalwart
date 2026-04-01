@@ -80,8 +80,37 @@ impl Directories {
                 "memory" => MemoryDirectory::from_config(config, prefix, data_store.clone())
                     .await
                     .map(DirectoryInner::Memory),
-                "oidc" => OpenIdDirectory::from_config(config, prefix, data_store.clone())
-                    .map(DirectoryInner::OpenId),
+                "oidc" => {
+                    // OIDC directories need a persistent store for principal ID mapping.
+                    // An explicit per-directory `store` key takes precedence; if absent,
+                    // fall back to the global storage.data store.  Fail at config time
+                    // (instead of at runtime with an opaque "Store not configured" error)
+                    // when neither is available.
+                    let oidc_data_store =
+                        if let Some(store_id) = config.value(("directory", id, "store")) {
+                            if let Some(store) = stores.stores.get(store_id) {
+                                store.clone()
+                            } else {
+                                config.new_parse_error(
+                                    ("directory", id, "store"),
+                                    "Store does not exist",
+                                );
+                                continue;
+                            }
+                        } else if !data_store.is_none() {
+                            data_store.clone()
+                        } else {
+                            config.new_build_error(
+                                ("directory", id, "store"),
+                                "OIDC directory requires a data store for principal ID \
+                                 mapping. Configure 'storage.data' or set an explicit \
+                                 'store' key on this directory.",
+                            );
+                            continue;
+                        };
+                    OpenIdDirectory::from_config(config, prefix, oidc_data_store)
+                        .map(DirectoryInner::OpenId)
+                }
                 unknown => {
                     let err = format!("Unknown directory type: {unknown:?}");
                     config.new_parse_error(("directory", id, "type"), err);
