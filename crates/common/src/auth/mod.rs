@@ -73,13 +73,19 @@ impl Server {
 
         // Validate credentials
         match &req.credentials {
-            Credentials::OAuthBearer { token } if !directory.has_bearer_token_support() => {
+            Credentials::OAuthBearer { token }
+                if !directory.has_bearer_token_support()
+                    && !self.core.jmap.oidc_bearer_passthrough =>
+            {
                 match self
                     .validate_access_token(GrantType::AccessToken.into(), token)
                     .await
                 {
                     Ok(token_into) => self.get_access_token(token_into.account_id).await,
-                    Err(err) => Err(err),
+                    Err(_) => match self.authenticate_credentials(req, directory).await {
+                        Ok(principal) => self.get_access_token(principal).await,
+                        Err(err) => Err(err),
+                    },
                 }
             }
             _ => match self.authenticate_credentials(req, directory).await {

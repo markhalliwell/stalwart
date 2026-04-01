@@ -71,6 +71,7 @@ pub struct JmapConfig {
 
     pub fallback_admin: Option<(String, String)>,
     pub master_user: Option<(String, String)>,
+    pub oidc_bearer_passthrough: bool,
 
     pub default_folders: Vec<DefaultFolder>,
     pub shared_folder: String,
@@ -350,6 +351,9 @@ impl JmapConfig {
                     .value("authentication.master.secret")
                     .map(|p| (u.to_string(), p.to_string()))
             }),
+            oidc_bearer_passthrough: config
+                .property::<bool>("authentication.oidc-bearer-passthrough")
+                .unwrap_or(false),
             contact_parse_max_items: config
                 .property("jmap.contact.parse.max-items")
                 .unwrap_or(10),
