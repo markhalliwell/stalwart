@@ -205,6 +205,16 @@ impl Principal {
         })
     }
 
+    pub fn identity_domain_policy_values(&self) -> impl Iterator<Item = &str> {
+        self.data.iter().filter_map(|item| {
+            if let PrincipalData::IdentityDomainPolicy(value) = item {
+                Some(value.as_str())
+            } else {
+                None
+            }
+        })
+    }
+
     pub fn urls(&self) -> impl Iterator<Item = &String> {
         self.data.iter().filter_map(|item| {
             if let PrincipalData::Url(item) = item {
@@ -546,7 +556,8 @@ impl PrincipalData {
             | PrincipalData::Picture(v)
             | PrincipalData::ExternalMember(v)
             | PrincipalData::Url(v)
-            | PrincipalData::Locale(v) => v.len(),
+            | PrincipalData::Locale(v)
+            | PrincipalData::IdentityDomainPolicy(v) => v.len(),
             PrincipalData::DiskQuota(_) => U64_LEN,
             PrincipalData::Permission { .. } => U32_LEN + 1,
             PrincipalData::DirectoryQuota { .. } | PrincipalData::ObjectQuota { .. } => U64_LEN + 1,
@@ -1375,7 +1386,8 @@ impl<'de> serde::Deserialize<'de> for PrincipalSet {
                         | PrincipalField::EnabledPermissions
                         | PrincipalField::DisabledPermissions
                         | PrincipalField::Urls
-                        | PrincipalField::ExternalMembers => match map.next_value::<Value>()? {
+                        | PrincipalField::ExternalMembers
+                        | PrincipalField::IdentityDomainPolicy => match map.next_value::<Value>()? {
                             Value::String(v) => {
                                 if v.len() <= MAX_STRING_LEN {
                                     PrincipalValue::StringList(vec![v])

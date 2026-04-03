@@ -70,6 +70,9 @@ pub enum PrincipalData {
     // Secrets
     AppPassword(String),
     OtpAuth(String),
+
+    // Identity domain policy override
+    IdentityDomainPolicy(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

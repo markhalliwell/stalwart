@@ -106,6 +106,7 @@ async fn jmap_tests() {
     auth::oauth::test(&mut params).await;
     auth::quota::test(&mut params).await;
     auth::permissions::test(&params).await;
+    auth::identity_domain_policy::test(&mut params).await;
 
     contacts::addressbook::test(&mut params).await;
     contacts::contact::test(&mut params).await;

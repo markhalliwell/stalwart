@@ -430,6 +430,14 @@ impl ManageDirectory for Store {
                 .data
                 .push(PrincipalData::ExternalMember(member));
         }
+        for value in principal_set
+            .take_str_array(PrincipalField::IdentityDomainPolicy)
+            .unwrap_or_default()
+        {
+            create_principal
+                .data
+                .push(PrincipalData::IdentityDomainPolicy(value));
+        }
         if let Some(quotas) = principal_set.take_int_array(PrincipalField::Quota) {
             for (idx, quota) in quotas.into_iter().take(Type::MAX_ID + 2).enumerate() {
                 if quota != 0 {
@@ -2014,6 +2022,41 @@ impl ManageDirectory for Store {
                         _ => true,
                     });
                 }
+                (
+                    PrincipalAction::Set,
+                    PrincipalField::IdentityDomainPolicy,
+                    PrincipalValue::StringList(items),
+                ) => {
+                    principal
+                        .data
+                        .retain(|v| !matches!(v, PrincipalData::IdentityDomainPolicy(_)));
+                    if !items.is_empty() {
+                        principal
+                            .data
+                            .extend(items.into_iter().map(PrincipalData::IdentityDomainPolicy));
+                    }
+                }
+                (
+                    PrincipalAction::AddItem,
+                    PrincipalField::IdentityDomainPolicy,
+                    PrincipalValue::String(item),
+                ) => {
+                    if !principal.data.iter().any(|v| matches!(v, PrincipalData::IdentityDomainPolicy(v) if v == &item)) {
+                        principal
+                            .data
+                            .push(PrincipalData::IdentityDomainPolicy(item));
+                    }
+                }
+                (
+                    PrincipalAction::RemoveItem,
+                    PrincipalField::IdentityDomainPolicy,
+                    PrincipalValue::String(item),
+                ) => {
+                    principal.data.retain(|v| match v {
+                        PrincipalData::IdentityDomainPolicy(v) => v != &item,
+                        _ => true,
+                    });
+                }
 
                 (_, field, value) => {
                     return Err(error(
@@ -2417,6 +2460,13 @@ impl ManageDirectory for Store {
                 PrincipalData::Url(url) => {
                     if fields.is_empty() || fields.contains(&PrincipalField::Urls) {
                         result.append_str(PrincipalField::Urls, url);
+                    }
+                }
+                PrincipalData::IdentityDomainPolicy(value) => {
+                    if fields.is_empty()
+                        || fields.contains(&PrincipalField::IdentityDomainPolicy)
+                    {
+                        result.append_str(PrincipalField::IdentityDomainPolicy, value);
                     }
                 }
                 PrincipalData::DirectoryQuota { quota, typ } => {

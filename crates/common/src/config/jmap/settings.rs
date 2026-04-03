@@ -86,6 +86,64 @@ pub struct JmapConfig {
 
     pub capabilities: BaseCapabilities,
     pub account_purge_frequency: SimpleCron,
+
+    pub identity_allowed_domains: IdentityDomainPolicy,
+}
+
+#[derive(Default, Clone, Debug, PartialEq, Eq)]
+pub enum IdentityDomainPolicy {
+    #[default]
+    Account,
+    Server,
+    Domains(Vec<String>),
+}
+
+impl IdentityDomainPolicy {
+    /// Parse from principal data values (stored as "account", "server", or "domain:x.com").
+    pub fn from_principal_values<'a>(values: impl Iterator<Item = &'a str>) -> Option<Self> {
+        let mut domains = Vec::new();
+        let mut has_values = false;
+
+        for value in values {
+            has_values = true;
+            if value.eq_ignore_ascii_case("account") {
+                return Some(IdentityDomainPolicy::Account);
+            } else if value.eq_ignore_ascii_case("server") {
+                return Some(IdentityDomainPolicy::Server);
+            } else if let Some(domain) = value.strip_prefix("domain:") {
+                domains.push(domain.to_lowercase());
+            }
+        }
+
+        if !domains.is_empty() {
+            Some(IdentityDomainPolicy::Domains(domains))
+        } else if has_values {
+            // Had values but none matched known patterns
+            None
+        } else {
+            None
+        }
+    }
+
+    pub fn parse_value(value: &str) -> Self {
+        let value = value.trim();
+        if value.eq_ignore_ascii_case("account") {
+            IdentityDomainPolicy::Account
+        } else if value.eq_ignore_ascii_case("server") {
+            IdentityDomainPolicy::Server
+        } else {
+            let domains: Vec<String> = value
+                .split(',')
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if domains.is_empty() {
+                IdentityDomainPolicy::Account
+            } else {
+                IdentityDomainPolicy::Domains(domains)
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -362,6 +420,10 @@ impl JmapConfig {
             index_fields: AHashMap::new(),
             default_folders,
             shared_folder,
+            identity_allowed_domains: config
+                .value("jmap.identity.allowed-domains")
+                .map(|v| IdentityDomainPolicy::parse_value(v))
+                .unwrap_or_default(),
         };
 
         // Parse index fields

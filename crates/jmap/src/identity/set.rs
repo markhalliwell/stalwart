@@ -4,7 +4,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-SEL
  */
 
-use common::{Server, auth::AccessToken, storage::index::ObjectIndexBuilder};
+use common::{
+    Server,
+    auth::AccessToken,
+    config::jmap::settings::IdentityDomainPolicy,
+    storage::index::ObjectIndexBuilder,
+};
 use directory::QueryParams;
 use email::identity::{EmailAddress, Identity};
 use jmap_proto::{
@@ -23,7 +28,7 @@ use types::{
     collection::{Collection, SyncCollection},
     field::{Field, IdentityField},
 };
-use utils::sanitize_email;
+use utils::{DomainPart, sanitize_email};
 
 pub trait IdentitySet: Sync + Send {
     fn identity_set(
@@ -62,29 +67,84 @@ impl IdentitySet for Server {
             }
 
             // Validate email address
-            if !identity.email.is_empty() {
-                if self
-                    .directory()
-                    .query(QueryParams::id(account_id).with_return_member_of(false))
-                    .await?
-                    .is_none_or(|p| !p.email_addresses().any(|e| e == identity.email))
-                {
-                    response.not_created.append(
-                        id,
-                        SetError::invalid_properties()
-                            .with_property(IdentityProperty::Email)
-                            .with_description(
-                                "E-mail address not configured for this account.".to_string(),
-                            ),
-                    );
-                    continue 'create;
-                }
-            } else {
+            if identity.email.is_empty() {
                 response.not_created.append(
                     id,
                     SetError::invalid_properties()
                         .with_property(IdentityProperty::Email)
                         .with_description("Missing e-mail address."),
+                );
+                continue 'create;
+            }
+
+            // Load principal with role memberships for policy resolution
+            let Some(p) = self
+                .directory()
+                .query(QueryParams::id(account_id).with_return_member_of(true))
+                .await?
+            else {
+                response.not_created.append(
+                    id,
+                    SetError::invalid_properties()
+                        .with_property(IdentityProperty::Email)
+                        .with_description(
+                            "E-mail address not configured for this account.".to_string(),
+                        ),
+                );
+                continue 'create;
+            };
+
+            // Resolve effective identity domain policy:
+            // user override → role override → global config
+            let effective_policy =
+                if let Some(policy) =
+                    IdentityDomainPolicy::from_principal_values(p.identity_domain_policy_values())
+                {
+                    policy
+                } else {
+                    // Check role principals for policy override
+                    let mut role_policy = None;
+                    for role_id in p.roles() {
+                        if let Some(role_principal) = self
+                            .directory()
+                            .query(QueryParams::id(role_id).with_return_member_of(false))
+                            .await?
+                        {
+                            if let Some(policy) = IdentityDomainPolicy::from_principal_values(
+                                role_principal.identity_domain_policy_values(),
+                            ) {
+                                role_policy = Some(policy);
+                                break;
+                            }
+                        }
+                    }
+                    role_policy
+                        .unwrap_or_else(|| self.core.jmap.identity_allowed_domains.clone())
+                };
+
+            // Validate email against the resolved policy
+            let email_allowed = match &effective_policy {
+                IdentityDomainPolicy::Account => {
+                    p.email_addresses().any(|e| e == identity.email)
+                }
+                IdentityDomainPolicy::Server => {
+                    let domain = identity.email.domain_part();
+                    self.directory().is_local_domain(domain).await?
+                }
+                IdentityDomainPolicy::Domains(domains) => {
+                    let domain = identity.email.domain_part().to_lowercase();
+                    domains.iter().any(|d| d == &domain)
+                }
+            };
+
+            if !email_allowed {
+                response.not_created.append(
+                    id,
+                    SetError::invalid_properties()
+                        .with_property(IdentityProperty::Email)
+                        .with_description(
+                            "E-mail address not allowed by identity domain policy.".to_string(),
+                        ),
                 );
                 continue 'create;
             }

@@ -108,6 +108,7 @@ pub enum PrincipalField {
     Urls,
     ExternalMembers,
     Locale,
+    IdentityDomainPolicy,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -196,6 +197,7 @@ impl PrincipalField {
             PrincipalField::Urls => 15,
             PrincipalField::ExternalMembers => 16,
             PrincipalField::Locale => 17,
+            PrincipalField::IdentityDomainPolicy => 18,
         }
     }
 
@@ -219,6 +221,7 @@ impl PrincipalField {
             15 => Some(PrincipalField::Urls),
             16 => Some(PrincipalField::ExternalMembers),
             17 => Some(PrincipalField::Locale),
+            18 => Some(PrincipalField::IdentityDomainPolicy),
             _ => None,
         }
     }
@@ -243,6 +246,7 @@ impl PrincipalField {
             PrincipalField::Urls => "urls",
             PrincipalField::ExternalMembers => "externalMembers",
             PrincipalField::Locale => "locale",
+            PrincipalField::IdentityDomainPolicy => "identityDomainPolicy",
         }
     }
 
@@ -266,6 +270,7 @@ impl PrincipalField {
             "urls" => Some(PrincipalField::Urls),
             "externalMembers" => Some(PrincipalField::ExternalMembers),
             "locale" => Some(PrincipalField::Locale),
+            "identityDomainPolicy" => Some(PrincipalField::IdentityDomainPolicy),
             _ => None,
         }
     }
